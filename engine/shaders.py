@@ -1,0 +1,113 @@
+"""OpenGL ES 2.0 GLSL shaders for atmospheric low-poly 3D survival rendering."""
+
+WORLD_VERTEX_SHADER = """
+#ifdef GL_ES
+precision highp float;
+#endif
+
+attribute vec3 v_pos;
+attribute vec3 v_normal;
+attribute vec4 v_color;
+attribute vec2 v_uv;
+
+uniform mat4 u_mvp;
+uniform mat4 u_model;
+
+varying vec3 f_world_pos;
+varying vec3 f_normal;
+varying vec4 f_color;
+varying vec2 f_uv;
+
+void main() {
+    vec4 wp = u_model * vec4(v_pos, 1.0);
+    f_world_pos = wp.xyz;
+    f_normal = normalize(v_normal);
+    f_color = v_color;
+    f_uv = v_uv;
+    gl_Position = u_mvp * vec4(v_pos, 1.0);
+}
+"""
+
+WORLD_FRAGMENT_SHADER = """
+#ifdef GL_ES
+precision mediump float;
+#endif
+
+uniform sampler2D texture0;
+uniform vec3 u_cam_pos;
+uniform vec3 u_sun_dir;
+uniform vec3 u_sun_color;
+uniform vec3 u_ambient_sky;
+uniform vec3 u_ambient_ground;
+uniform vec3 u_fog_color;
+uniform float u_fog_start;
+uniform float u_fog_end;
+uniform float u_alpha;
+
+uniform vec3 u_flash_pos;
+uniform vec3 u_flash_dir;
+uniform float u_flash_intensity;
+
+uniform vec3 u_muzzle_pos;
+uniform float u_muzzle_intensity;
+
+uniform float u_night_factor;
+
+varying vec3 f_world_pos;
+varying vec3 f_normal;
+varying vec4 f_color;
+varying vec2 f_uv;
+
+void main() {
+    vec4 tex = texture2D(texture0, f_uv);
+    vec4 base = tex * f_color;
+    base.a *= u_alpha;
+    if (base.a < 0.04) discard;
+
+    vec3 n = normalize(f_normal);
+    float ndl = max(dot(n, normalize(u_sun_dir)), 0.0);
+
+    // Subtle wrapped Lambert for readable shadowed faces on mobile screens
+    float wrap = max((dot(n, normalize(u_sun_dir)) + 0.25) / 1.25, 0.0);
+    float hemi = n.y * 0.5 + 0.5;
+    vec3 ambient = mix(u_ambient_ground, u_ambient_sky, hemi);
+
+    vec3 light = ambient + u_sun_color * (wrap * 0.82 + ndl * 0.18);
+
+    // Warm tactical flashlight cone
+    if (u_flash_intensity > 0.01) {
+        vec3 to_frag = f_world_pos - u_flash_pos;
+        float dist = length(to_frag);
+        if (dist < 17.0 && dist > 0.1) {
+            vec3 dir = to_frag / dist;
+            float cone = dot(dir, normalize(u_flash_dir));
+            float spot = smoothstep(0.68, 0.94, cone);
+            float atten = clamp(1.0 - dist / 17.0, 0.0, 1.0);
+            atten = atten * atten;
+            float fn = max(dot(n, -dir), 0.25);
+            light += vec3(1.05, 0.92, 0.68) * (spot * atten * fn * u_flash_intensity * 1.45);
+        }
+    }
+
+    // Dynamic gunfire muzzle flash light
+    if (u_muzzle_intensity > 0.01) {
+        vec3 mp = u_muzzle_pos - f_world_pos;
+        float md = length(mp);
+        if (md < 10.0) {
+            float matt = (1.0 - md / 10.0);
+            matt = matt * matt;
+            light += vec3(1.3, 0.78, 0.28) * (matt * u_muzzle_intensity);
+        }
+    }
+
+    vec3 col = base.rgb * light;
+
+    // Atmospheric distance fog
+    float cam_dist = length(f_world_pos - u_cam_pos);
+    float fog_t = clamp((cam_dist - u_fog_start) / max(u_fog_end - u_fog_start, 1.0), 0.0, 1.0);
+    fog_t = fog_t * fog_t * (3.0 - 2.0 * fog_t);
+    col = mix(col, u_fog_color, fog_t);
+
+    gl_FragColor = vec4(col, base.a);
+}
+"""

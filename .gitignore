@@ -1,0 +1,35 @@
+# Android / Buildozer build artifacts & private signing keys
+.buildozer/
+bin/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+local.properties
+
+# Secrets & environment files (never commit!)
+.env
+.env.*
+secrets.*
+credentials.*
+*token*
+*.secret
+
+# Python cache & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.pytest_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+screenshots/
