@@ -1,0 +1,50 @@
+name: Build Dead Block 3D APK (Kotlin)
+
+on:
+  push:
+    branches:
+      - kotlin-port
+      - main
+    paths:
+      - 'deadblock3d-kotlin/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Copy original WAV sounds into Android assets
+        run: |
+          mkdir -p deadblock3d-kotlin/app/src/main/assets/sounds
+          if [ -d assets/sounds ]; then
+            cp assets/sounds/*.wav deadblock3d-kotlin/app/src/main/assets/sounds/
+          fi
+
+      - name: Build Debug APK
+        working-directory: deadblock3d-kotlin
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadBlock3D-kotlin-debug-apk
+          path: deadblock3d-kotlin/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
