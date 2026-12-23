@@ -1,0 +1,79 @@
+name: Build Dead Block 3D APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'deadblock3d-kotlin/**'
+      - 'assets/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Ensure Android SDK 35 is available
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1)"
+          if [ -n "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          else
+            echo "sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Copy original sounds, fonts, and generate launcher icons
+        run: |
+          mkdir -p deadblock3d-kotlin/app/src/main/assets/sounds
+          mkdir -p deadblock3d-kotlin/app/src/main/assets/fonts
+          if [ -d assets/sounds ]; then
+            cp assets/sounds/*.wav deadblock3d-kotlin/app/src/main/assets/sounds/
+          fi
+          if [ -d assets/fonts ]; then
+            cp assets/fonts/*.ttf deadblock3d-kotlin/app/src/main/assets/fonts/
+          fi
+          if [ -f assets/icon.png ]; then
+            python3 -m pip install --quiet pillow
+            python3 - << 'EOF'
+          import os
+          from PIL import Image
+          img = Image.open('assets/icon.png').convert('RGBA')
+          base = 'deadblock3d-kotlin/app/src/main/res'
+          for folder, sz in [('mipmap-mdpi',48),('mipmap-hdpi',72),('mipmap-xhdpi',96),('mipmap-xxhdpi',144),('mipmap-xxxhdpi',192)]:
+              d = os.path.join(base, folder)
+              os.makedirs(d, exist_ok=True)
+              img.resize((sz, sz), Image.LANCZOS).save(os.path.join(d, 'ic_launcher.png'))
+          EOF
+          fi
+
+      - name: Build Debug APK
+        working-directory: deadblock3d-kotlin
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadBlock3D-debug-apk
+          path: deadblock3d-kotlin/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
