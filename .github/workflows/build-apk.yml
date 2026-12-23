@@ -55,16 +55,7 @@ jobs:
           fi
           if [ -f assets/icon.png ]; then
             python3 -m pip install --quiet pillow
-            python3 - << 'EOF'
-          import os
-          from PIL import Image
-          img = Image.open('assets/icon.png').convert('RGBA')
-          base = 'deadblock3d-kotlin/app/src/main/res'
-          for folder, sz in [('mipmap-mdpi',48),('mipmap-hdpi',72),('mipmap-xhdpi',96),('mipmap-xxhdpi',144),('mipmap-xxxhdpi',192)]:
-              d = os.path.join(base, folder)
-              os.makedirs(d, exist_ok=True)
-              img.resize((sz, sz), Image.LANCZOS).save(os.path.join(d, 'ic_launcher.png'))
-          EOF
+            python3 -c "import os; from PIL import Image; img=Image.open('assets/icon.png').convert('RGBA'); [ (os.makedirs(f'deadblock3d-kotlin/app/src/main/res/{f}', exist_ok=True), img.resize((s,s), Image.LANCZOS).save(f'deadblock3d-kotlin/app/src/main/res/{f}/ic_launcher.png')) for f,s in [('mipmap-mdpi',48),('mipmap-hdpi',72),('mipmap-xhdpi',96),('mipmap-xxhdpi',144),('mipmap-xxxhdpi',192)] ]"
           fi
 
       - name: Build Debug APK
